@@ -4,7 +4,7 @@ Kerjakan berurutan. Setiap tahap harus bisa dibuktikan sebelum lanjut.
 
 ## Tahap 0: Persiapan
 - [x] T0.1 `cargo new literec`, struktur folder, profil release. **Bukti:** build lolos.
-- [ ] T0.2 CI GitHub Actions di `windows-latest`: fmt, clippy, test, build. **Bukti:** CI hijau.
+- [x] T0.2 CI GitHub Actions di `windows-latest`: fmt, clippy, test, build. **Bukti:** CI hijau.
 
 ## Tahap 1: Uji kelayakan (paling berisiko)
 - [ ] T1.1 Deteksi encoder H.264 hardware dan tampilkan namanya. **Bukti:** dijalankan di laptop acuan.
