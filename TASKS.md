@@ -15,7 +15,7 @@ Kerjakan berurutan. Setiap tahap harus bisa dibuktikan sebelum lanjut.
 > Jika T1.1 gagal di laptop acuan, berhenti dan evaluasi ulang sebelum lanjut.
 
 ## Tahap 2: Audio
-- [ ] T2.1 Tangkap suara sistem (WASAPI loopback), isi hening.
+- [x] T2.1 Tangkap suara sistem (WASAPI loopback), isi hening.
 - [ ] T2.2 Gabungkan AAC ke MP4. **Bukti:** rekaman 30 menit tetap sinkron.
 
 ## Tahap 3: Aplikasi (MVP)

@@ -21,5 +21,17 @@ fn main() -> windows::core::Result<()> {
         output_path.display()
     );
 
+    let audio = capture::audio::capture_system_audio(std::time::Duration::from_secs(3))?;
+    println!(
+        "System audio PCM16 stereo 48kHz: frames={} captured={} silent={} padded={} packets={} silent_packets={} bytes={}",
+        audio.frames,
+        audio.captured_frames,
+        audio.silent_frames,
+        audio.padded_frames,
+        audio.packets,
+        audio.silent_packets,
+        audio.pcm.len(),
+    );
+
     Ok(())
 }
