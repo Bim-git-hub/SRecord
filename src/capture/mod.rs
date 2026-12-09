@@ -21,11 +21,15 @@ use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint};
 use windows::Win32::Media::MediaFoundation::{
     IMFAttributes, IMFDXGIDeviceManager, IMFMediaType, IMFSinkWriter, IMFTransform,
-    MF_MT_AVG_BITRATE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE,
-    MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,
-    MF_SINK_WRITER_D3D_MANAGER, MF_TRANSCODE_CONTAINERTYPE, MF_TRANSFORM_ASYNC, MF_VERSION,
-    MFCreateAttributes, MFCreateDXGIDeviceManager, MFCreateDXGISurfaceBuffer, MFCreateMediaType,
-    MFCreateSample, MFCreateSinkWriterFromURL, MFMediaType_Video, MFSTARTUP_FULL, MFShutdown,
+    MF_MT_AAC_AUDIO_PROFILE_LEVEL_INDICATION, MF_MT_AAC_PAYLOAD_TYPE,
+    MF_MT_AUDIO_AVG_BYTES_PER_SECOND, MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_BLOCK_ALIGNMENT,
+    MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_AVG_BITRATE, MF_MT_FRAME_RATE,
+    MF_MT_FRAME_SIZE, MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_PIXEL_ASPECT_RATIO,
+    MF_MT_SUBTYPE, MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, MF_SINK_WRITER_D3D_MANAGER,
+    MF_SINK_WRITER_DISABLE_THROTTLING, MF_TRANSCODE_CONTAINERTYPE, MF_TRANSFORM_ASYNC, MF_VERSION,
+    MFAudioFormat_AAC, MFAudioFormat_PCM, MFCreateAttributes, MFCreateDXGIDeviceManager,
+    MFCreateDXGISurfaceBuffer, MFCreateMediaType, MFCreateMemoryBuffer, MFCreateSample,
+    MFCreateSinkWriterFromURL, MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_FULL, MFShutdown,
     MFStartup, MFT_ENUM_HARDWARE_URL_Attribute, MFT_FRIENDLY_NAME_Attribute,
     MFTranscodeContainerType_FMPEG4, MFVideoFormat_H264, MFVideoFormat_NV12,
     MFVideoInterlace_Progressive,
@@ -244,6 +248,13 @@ fn convert_first_primary_monitor_frame_to_nv12_720p_initialized() -> windows::co
 }
 
 pub fn record_primary_monitor_10s(output_path: &std::path::Path) -> windows::core::Result<()> {
+    record_primary_monitor_with_audio(output_path, Duration::from_secs(10))
+}
+
+pub fn record_primary_monitor_with_audio(
+    output_path: &std::path::Path,
+    duration: Duration,
+) -> windows::core::Result<()> {
     if output_path.exists() {
         return Err(error("Output file sudah ada; tidak menimpa"));
     }
@@ -257,19 +268,20 @@ pub fn record_primary_monitor_10s(output_path: &std::path::Path) -> windows::cor
     // SAFETY: WinRT is initialized and uninitialized on this thread when initialization succeeds.
     unsafe { RoInitialize(RO_INIT_MULTITHREADED)? };
 
-    let result = record_primary_monitor_10s_with_media_foundation(output_path);
+    let result = record_primary_monitor_with_audio_media_foundation(output_path, duration);
     // SAFETY: RoInitialize succeeded; no WinRT calls remain after this point.
     unsafe { RoUninitialize() };
     result
 }
 
-fn record_primary_monitor_10s_with_media_foundation(
+fn record_primary_monitor_with_audio_media_foundation(
     output_path: &std::path::Path,
+    duration: Duration,
 ) -> windows::core::Result<()> {
     // SAFETY: Media Foundation startup and shutdown are paired on this thread.
     unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL)? };
 
-    let result = record_primary_monitor_10s_started(output_path);
+    let result = record_primary_monitor_with_audio_started(output_path, duration);
     // SAFETY: MFStartup succeeded; recording has released its capture and sink resources.
     let shutdown_result = unsafe { MFShutdown() };
 
@@ -282,12 +294,16 @@ fn record_primary_monitor_10s_with_media_foundation(
     }
 }
 
-fn record_primary_monitor_10s_started(output_path: &std::path::Path) -> windows::core::Result<()> {
+fn record_primary_monitor_with_audio_started(
+    output_path: &std::path::Path,
+    duration: Duration,
+) -> windows::core::Result<()> {
     const FPS: u32 = 30;
-    const DURATION_SECONDS: u32 = 10;
-    const TOTAL_FRAMES: u32 = FPS * DURATION_SECONDS;
     const SAMPLE_DURATION: i64 = 10_000_000_i64 / FPS as i64;
     const BITRATE: u32 = 4_000_000;
+    const AUDIO_BITRATE: u32 = 128_000;
+
+    let total_frames = (duration.as_secs_f64() * f64::from(FPS)).round() as u32;
 
     let item = primary_monitor_capture_item()?;
     let size = item.Size()?;
@@ -318,6 +334,8 @@ fn record_primary_monitor_10s_started(output_path: &std::path::Path) -> windows:
 
     let output_type = create_h264_output_type(BITRATE)?;
     let input_type = create_nv12_input_type()?;
+    let audio_output_type = create_aac_output_type(AUDIO_BITRATE)?;
+    let audio_input_type = create_pcm_input_type()?;
 
     let mut attributes = None::<IMFAttributes>;
     // SAFETY: attributes output pointer is writable; initial capacity covers hardware + D3D attributes.
@@ -329,6 +347,7 @@ fn record_primary_monitor_10s_started(output_path: &std::path::Path) -> windows:
     // SAFETY: keys are valid Media Foundation attribute GUIDs; values match required types.
     unsafe {
         attributes.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1)?;
+        attributes.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1)?;
         attributes.SetUnknown(&MF_SINK_WRITER_D3D_MANAGER, &device_manager)?;
         attributes.SetGUID(
             &MF_TRANSCODE_CONTAINERTYPE,
@@ -349,6 +368,9 @@ fn record_primary_monitor_10s_started(output_path: &std::path::Path) -> windows:
     let stream_index = unsafe { sink_writer.AddStream(&output_type)? };
     // SAFETY: stream_index came from AddStream; input type matches NV12 720p30; no encoding parameters override defaults.
     unsafe { sink_writer.SetInputMediaType(stream_index, &input_type, None)? };
+    let audio_stream_index = unsafe { sink_writer.AddStream(&audio_output_type)? };
+    // SAFETY: audio_stream_index came from AddStream; input type matches PCM16 stereo 48kHz; no overrides.
+    unsafe { sink_writer.SetInputMediaType(audio_stream_index, &audio_input_type, None)? };
     // SAFETY: stream/output/input types are configured; writing can begin.
     unsafe { sink_writer.BeginWriting()? };
     print_actual_encoder(&sink_writer, stream_index);
@@ -403,6 +425,7 @@ fn record_primary_monitor_10s_started(output_path: &std::path::Path) -> windows:
 
     let result = (|| {
         session.StartCapture()?;
+        let audio_handle = std::thread::spawn(move || audio::capture_system_audio(duration));
         let first_input = match receiver.recv_timeout(Duration::from_secs(3)) {
             Ok(Ok(texture)) => texture,
             Ok(Err(error)) => return Err(error),
@@ -417,17 +440,14 @@ fn record_primary_monitor_10s_started(output_path: &std::path::Path) -> windows:
         let max_length = unsafe { output_buffer.GetMaxLength()? };
         // SAFETY: max_length was reported by the buffer; NV12 frame occupies the full subresource.
         unsafe { output_buffer.SetCurrentLength(max_length)? };
-        let sample = match unsafe { MFCreateSample() } {
-            Ok(sample) => sample,
-            Err(error) => return Err(error),
-        };
+        let sample = unsafe { MFCreateSample() }?;
         // SAFETY: output_buffer owns an NV12 DXGI buffer; sample accepts one media buffer.
         unsafe { sample.AddBuffer(&output_buffer)? };
 
         let frame_interval = Duration::from_nanos(1_000_000_000 / u64::from(FPS));
         let started_at = std::time::Instant::now();
 
-        for frame_index in 0..TOTAL_FRAMES {
+        for frame_index in 0..total_frames {
             while let Ok(Ok(input_texture)) = receiver.try_recv() {
                 converter.convert_bgra(&input_texture)?;
             }
@@ -447,6 +467,23 @@ fn record_primary_monitor_10s_started(output_path: &std::path::Path) -> windows:
             }
         }
 
+        let audio_report = match audio_handle.join() {
+            Ok(Ok(audio_report)) => audio_report,
+            Ok(Err(error)) => return Err(error),
+            Err(_) => return Err(error("Audio thread panic")),
+        };
+        println!(
+            "System audio PCM16 stereo 48kHz: frames={} captured={} silent={} padded={} packets={} silent_packets={} bytes={}",
+            audio_report.frames,
+            audio_report.captured_frames,
+            audio_report.silent_frames,
+            audio_report.padded_frames,
+            audio_report.packets,
+            audio_report.silent_packets,
+            audio_report.pcm.len(),
+        );
+        write_pcm_as_aac(&sink_writer, audio_stream_index, &audio_report.pcm)?;
+
         Ok(())
     })();
 
@@ -462,6 +499,103 @@ fn record_primary_monitor_10s_started(output_path: &std::path::Path) -> windows:
             Ok(())
         }
     }
+}
+
+fn write_pcm_as_aac(
+    sink_writer: &IMFSinkWriter,
+    stream_index: u32,
+    pcm: &[u8],
+) -> windows::core::Result<()> {
+    const CHUNK_FRAMES: usize = 1024;
+    const BYTES_PER_FRAME: usize = 4;
+    const CHUNK_BYTES: usize = CHUNK_FRAMES * BYTES_PER_FRAME;
+    const SAMPLE_RATE: i64 = 48_000;
+    const HNS_PER_SECOND: i64 = 10_000_000;
+
+    let buffer_capacity =
+        u32::try_from(CHUNK_BYTES).map_err(|_| error("Audio chunk terlalu besar"))?;
+    // SAFETY: returned buffer owns CHUNK_BYTES reusable memory; contents are overwritten per chunk.
+    let output_buffer = unsafe { MFCreateMemoryBuffer(buffer_capacity) }?;
+    // SAFETY: returned sample is valid; output_buffer remains alive while sample references it.
+    let sample = unsafe { MFCreateSample() }?;
+    // SAFETY: output_buffer accepts one contiguous PCM buffer; sample retains its own COM reference.
+    unsafe { sample.AddBuffer(&output_buffer)? };
+
+    for (chunk_index, chunk) in pcm.chunks(CHUNK_BYTES).enumerate() {
+        let byte_count =
+            u32::try_from(chunk.len()).map_err(|_| error("Audio chunk terlalu besar"))?;
+        let mut data = std::ptr::null_mut();
+        // SAFETY: output_buffer has at least byte_count capacity; data points to writeable memory until Unlock.
+        unsafe { output_buffer.Lock(&mut data, None, None)? };
+        if data.is_null() {
+            let _ = unsafe { output_buffer.Unlock() };
+            return Err(error("Audio buffer Lock tidak mengembalikan memory"));
+        }
+        // SAFETY: chunk contains byte_count readable bytes; data has byte_count writeable bytes until Unlock.
+        unsafe { std::ptr::copy_nonoverlapping(chunk.as_ptr(), data, chunk.len()) };
+        // SAFETY: output_buffer was locked; Unlock releases write access.
+        unsafe { output_buffer.Unlock()? };
+        // SAFETY: byte_count bytes were copied; current length matches chunk size.
+        unsafe { output_buffer.SetCurrentLength(byte_count)? };
+
+        let chunk_start_frames = chunk_index
+            .checked_mul(CHUNK_FRAMES)
+            .ok_or_else(|| error("Audio timestamp overflow"))?;
+        let frames_in_chunk = chunk.len() / BYTES_PER_FRAME;
+        let sample_time = i64::try_from(chunk_start_frames)
+            .map_err(|_| error("Audio timestamp overflow"))?
+            * HNS_PER_SECOND
+            / SAMPLE_RATE;
+        let sample_duration = i64::try_from(frames_in_chunk)
+            .map_err(|_| error("Audio duration overflow"))?
+            * HNS_PER_SECOND
+            / SAMPLE_RATE;
+
+        // SAFETY: timestamps/duration are nonnegative 100ns units; PCM16 stereo data is ready; stream index is valid.
+        unsafe {
+            sample.SetSampleTime(sample_time)?;
+            sample.SetSampleDuration(sample_duration)?;
+            sink_writer.WriteSample(stream_index, &sample)?;
+        }
+    }
+
+    Ok(())
+}
+
+fn create_aac_output_type(bitrate: u32) -> windows::core::Result<IMFMediaType> {
+    let media_type = unsafe { MFCreateMediaType()? };
+    // SAFETY: media_type is valid; keys/values match AAC 128kbps stereo 48kHz requirements.
+    unsafe {
+        media_type.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
+        media_type.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_AAC)?;
+        media_type.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, u32::from(audio::CHANNELS))?;
+        media_type.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, audio::SAMPLE_RATE)?;
+        media_type.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, bitrate / 8)?;
+        media_type.SetUINT32(&MF_MT_AVG_BITRATE, bitrate)?;
+        media_type.SetUINT32(&MF_MT_AAC_PAYLOAD_TYPE, 0)?;
+        media_type.SetUINT32(&MF_MT_AAC_AUDIO_PROFILE_LEVEL_INDICATION, 41)?;
+    }
+    Ok(media_type)
+}
+
+fn create_pcm_input_type() -> windows::core::Result<IMFMediaType> {
+    let media_type = unsafe { MFCreateMediaType()? };
+    let block_alignment = u32::from(audio::CHANNELS) * u32::from(audio::BITS_PER_SAMPLE) / 8;
+    let avg_bytes_per_second = audio::SAMPLE_RATE * block_alignment;
+    // SAFETY: media_type is valid; keys/values match PCM16 stereo 48kHz input.
+    unsafe {
+        media_type.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)?;
+        media_type.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_PCM)?;
+        media_type.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, u32::from(audio::CHANNELS))?;
+        media_type.SetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND, audio::SAMPLE_RATE)?;
+        media_type.SetUINT32(
+            &MF_MT_AUDIO_BITS_PER_SAMPLE,
+            u32::from(audio::BITS_PER_SAMPLE),
+        )?;
+        media_type.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, block_alignment)?;
+        media_type.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, avg_bytes_per_second)?;
+    }
+    Ok(media_type)
 }
 
 fn create_h264_output_type(bitrate: u32) -> windows::core::Result<IMFMediaType> {
