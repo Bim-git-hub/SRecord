@@ -8,7 +8,7 @@ Kerjakan berurutan. Setiap tahap harus bisa dibuktikan sebelum lanjut.
 
 ## Tahap 1: Uji kelayakan (paling berisiko)
 - [x] T1.1 Deteksi encoder H.264 hardware dan tampilkan namanya. **Bukti:** dijalankan di laptop acuan.
-- [ ] T1.2 Ambil frame monitor utama dengan Windows.Graphics.Capture. **Bukti:** log jumlah frame.
+- [x] T1.2 Ambil frame monitor utama dengan Windows.Graphics.Capture. **Bukti:** log jumlah frame.
 - [ ] T1.3 Konversi BGRA ke NV12 720p di GPU.
 - [ ] T1.4 Rekam 10 detik ke MP4 tanpa audio. **Bukti:** video bisa diputar, warna dan durasi benar.
 
