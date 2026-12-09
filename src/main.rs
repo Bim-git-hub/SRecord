@@ -1,5 +1,6 @@
 mod capture;
 mod encode;
+mod video;
 
 fn main() -> windows::core::Result<()> {
     match encode::first_h264_hardware_encoder_name()? {
@@ -9,6 +10,9 @@ fn main() -> windows::core::Result<()> {
 
     let frames = capture::count_primary_monitor_frames(std::time::Duration::from_secs(3))?;
     println!("Frames captured in 3 seconds: {frames}");
+
+    capture::convert_first_primary_monitor_frame_to_nv12_720p()?;
+    println!("Converted BGRA -> NV12 720p on GPU: 1280x720 DXGI_FORMAT_NV12");
 
     Ok(())
 }
