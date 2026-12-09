@@ -10,7 +10,7 @@ Kerjakan berurutan. Setiap tahap harus bisa dibuktikan sebelum lanjut.
 - [x] T1.1 Deteksi encoder H.264 hardware dan tampilkan namanya. **Bukti:** dijalankan di laptop acuan.
 - [x] T1.2 Ambil frame monitor utama dengan Windows.Graphics.Capture. **Bukti:** log jumlah frame.
 - [x] T1.3 Konversi BGRA ke NV12 720p di GPU.
-- [ ] T1.4 Rekam 10 detik ke MP4 tanpa audio. **Bukti:** video bisa diputar, warna dan durasi benar.
+- [x] T1.4 Rekam 10 detik ke MP4 tanpa audio. **Bukti:** video bisa diputar, warna dan durasi benar.
 
 > Jika T1.1 gagal di laptop acuan, berhenti dan evaluasi ulang sebelum lanjut.
 

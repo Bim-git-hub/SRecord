@@ -14,5 +14,12 @@ fn main() -> windows::core::Result<()> {
     capture::convert_first_primary_monitor_frame_to_nv12_720p()?;
     println!("Converted BGRA -> NV12 720p on GPU: 1280x720 DXGI_FORMAT_NV12");
 
+    let output_path = std::env::temp_dir().join("literec-t1.4.mp4");
+    capture::record_primary_monitor_10s(&output_path)?;
+    println!(
+        "Recorded 10 seconds NV12 -> H.264 MP4: {}",
+        output_path.display()
+    );
+
     Ok(())
 }
