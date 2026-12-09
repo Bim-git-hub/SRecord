@@ -1,3 +1,5 @@
+pub mod audio;
+
 use std::sync::{
     Arc,
     atomic::{AtomicU64, Ordering},
